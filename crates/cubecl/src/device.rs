@@ -20,7 +20,7 @@ pub use cubecl_runtime::device::{
 };
 
 pub use cubecl_runtime::runtime::{
-    DeviceDescription, DeviceKind, DevicePower, DeviceTemperature, DeviceUtilization,
+    DeviceDescription, DeviceKind, DevicePower, DeviceTemperature, DeviceUtilization, FreeMemory,
     UtilizationUnavailable,
 };
 
@@ -483,6 +483,35 @@ impl Device {
             // the process down.
             #[allow(unreachable_patterns)]
             _ => Err(UtilizationUnavailable::RuntimeNotLinked),
+        }
+    }
+
+    /// The memory the driver of this device reports: how much is still free to allocate, and
+    /// how much is installed in total. Both are the driver's own accounting, so they move with
+    /// every process on the device. `None` from a runtime whose driver answers nothing.
+    ///
+    /// ```no_run
+    /// use cubecl::Device;
+    ///
+    /// match Device::default().free_memory() {
+    ///     Some(free) => println!("{} B free of {} B", free.free, free.total),
+    ///     None => println!("this runtime's driver reports no free memory"),
+    /// }
+    /// ```
+    pub fn free_memory(&self) -> Option<FreeMemory> {
+        match *self {
+            #[cfg(feature = "cuda")]
+            Self::Cuda(ref device) => cubecl_cuda::CudaRuntime::free_memory(device),
+            #[cfg(feature = "hip")]
+            Self::Hip(ref device) => cubecl_hip::HipRuntime::free_memory(device),
+            #[cfg(all(feature = "metal", target_vendor = "apple"))]
+            Self::Metal(ref device) => cubecl_metal::MetalRuntime::free_memory(device),
+            #[cfg(feature = "wgpu")]
+            Self::Wgpu(ref device) => <cubecl_wgpu::WgpuRuntime>::free_memory(device),
+            #[cfg(feature = "cpu")]
+            Self::Cpu(ref device) => cubecl_cpu::CpuRuntime::free_memory(device),
+            #[allow(unreachable_patterns)]
+            _ => None,
         }
     }
 
