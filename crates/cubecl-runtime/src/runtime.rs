@@ -5,7 +5,7 @@ use cubecl_zspace::{Shape, Strides};
 
 use crate::{client::Client, server::ServerStorage};
 
-pub use crate::description::{DeviceDescription, DeviceKind};
+pub use crate::description::{DeviceDescription, DeviceKind, FreeMemory};
 pub use cubecl_monitoring::{
     DevicePower, DeviceTemperature, DeviceUtilization, UtilizationUnavailable,
 };
@@ -75,6 +75,15 @@ pub trait Runtime: Sized + Send + Sync + 'static + core::fmt::Debug + Clone {
     /// leaving a native CPU runtime to claim it.
     fn is_available() -> bool {
         !Self::enumerate_all_devices().is_empty()
+    }
+
+    /// The memory the driver of `device` reports: how much is still free to
+    /// allocate, and how much is installed in total. Both figures are the
+    /// driver's own and move with every process on the device.
+    ///
+    /// A runtime that cannot ask its driver says so with `None`.
+    fn free_memory(_device: &Self::Device) -> Option<FreeMemory> {
+        None
     }
 
     /// Description of the device (name, kind, memory, card, architecture, driver) read from the

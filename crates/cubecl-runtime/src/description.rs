@@ -59,3 +59,14 @@ pub enum DeviceKind {
     /// Whatever the driver calls none of the above.
     Other,
 }
+
+/// The memory a device's driver reports as of now: how much of it a caller
+/// could still allocate, and how much is installed in total. Both are the
+/// driver's own accounting, so they move with every process on the device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FreeMemory {
+    /// Bytes the driver still lets this process allocate on the device.
+    pub free: u64,
+    /// Bytes installed on the device in total.
+    pub total: u64,
+}

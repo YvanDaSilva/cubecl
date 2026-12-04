@@ -45,7 +45,7 @@ use cubecl_server::{
     allocator::PitchedMemoryLayoutPolicy,
     config::{CubeClRuntimeConfig, RuntimeConfig},
     logging::ServerLogger,
-    runtime::{DeviceDescription, DeviceKind, Runtime},
+    runtime::{DeviceDescription, DeviceKind, FreeMemory, Runtime},
     server::DeviceTransport,
 };
 #[cfg(windows)]
@@ -520,6 +520,18 @@ fn tensor_cores_per_sm(arch: &CudaArchitecture) -> Option<u32> {
 impl Runtime for CudaRuntime {
     type Server = CudaServer;
     type Device = CudaDevice;
+
+    fn free_memory(device: &CudaDevice) -> Option<FreeMemory> {
+        // `cuMemGetInfo` answers for the context of the device it runs on:
+        // retaining the primary context of that device, without making it
+        // current anywhere, is enough for the question.
+        let context = cudarc::driver::CudaContext::new(device.index).ok()?;
+        let (free, total) = context.mem_get_info().ok()?;
+        Some(FreeMemory {
+            free: free as u64,
+            total: total as u64,
+        })
+    }
 
     fn can_read_tensor(shape: &Shape, strides: &Strides) -> bool {
         has_pitched_row_major_strides(shape, strides)
