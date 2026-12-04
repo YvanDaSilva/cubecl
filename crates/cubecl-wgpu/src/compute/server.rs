@@ -34,7 +34,7 @@ use cubecl_server::compiler::{ArtifactId, KernelLoader};
 #[cfg(feature = "spirv")]
 use cubecl_server::compiler::{ArtifactRoot, compilation_store};
 use cubecl_server::memory_management::{
-    ManagedMemoryHandle, SharedMemoryBindings, StreamMemoryReport,
+    Cleanup, ManagedMemoryHandle, SharedMemoryBindings, StreamMemoryReport,
     relocation::{DeviceRelocator, RelocationReason},
 };
 use cubecl_server::{
@@ -256,7 +256,17 @@ impl<C: WgpuCompiler> Server for WgpuServer<C> {
         relocating.relocate_when_wanted();
         let (stream, failures) = self.scheduler.stream_and_failures(&stream_id);
         let update = stream.capturing.page_update();
-        let reserved = match stream.memory.reserve(size, update, failures) {
+        let mut reserved = stream.memory.reserve(size, update, failures);
+        let reclaim = matches!(&reserved, Err(err) if err.may_succeed_after_reclaim());
+        if reclaim {
+            // A transient peak can fail the first reserve while pages whose
+            // slices are all dropped still sit in the deferred drop queue.
+            // Reclaim everything the pools hold and try once more before
+            // the failure reaches the buffer.
+            stream.memory.cleanup(Cleanup::Explicit, failures);
+            reserved = stream.memory.reserve(size, update, failures);
+        }
+        let reserved = match reserved {
             Ok(reserved) => reserved,
             // The recording now misses whatever this memory was for, and
             // `end_capture` reports that: the handle stays unbound, and
